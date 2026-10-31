@@ -1,0 +1,23 @@
+# Serves the built SPA and reverse-proxies the API on the same origin.
+#
+# Same-origin matters here: api-client.ts sends `credentials: 'include'` for
+# the httpOnly refresh cookie. Proxying through /api/* keeps the browser on one
+# origin, so the cookie is first-party and no CORS preflight is involved.
+{$APP_DOMAIN::80} {
+	encode gzip zstd
+
+	# `handle_path` strips the /api prefix before proxying, so the frontend's
+	# `/api/auth/login` reaches Nest as `/auth/login` — the API mounts its
+	# controllers at the root, with no global prefix.
+	handle_path /api/* {
+		reverse_proxy {$API_UPSTREAM:http://api:3000}
+	}
+
+	handle {
+		root * /srv
+		# SPA fallback: react-router owns the client-side routes, so any path
+		# that is not a real file must return index.html rather than 404.
+		try_files {path} /index.html
+		file_server
+	}
+}
