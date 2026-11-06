@@ -5,6 +5,18 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { LogoMark } from '@/components/logo-mark'
 import { platformNav } from './platform-nav'
+import { useAuth } from '@/lib/auth-context'
+
+/** First letters of the first two words — "Aung Htet Nay" reads as AH. */
+function initials(name: string | undefined): string {
+  if (!name) return 'PA'
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
+}
 
 type PlatformSidebarProps = {
   /** Desktop rail mode: icons only, labels hidden. */
@@ -21,6 +33,7 @@ type PlatformSidebarProps = {
  * the view *of* every company.
  */
 export function PlatformSidebar({ collapsed, onNavigate }: PlatformSidebarProps) {
+  const { user } = useAuth()
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       {/* Brand */}
@@ -74,7 +87,11 @@ export function PlatformSidebar({ collapsed, onNavigate }: PlatformSidebarProps)
         </nav>
       </ScrollArea>
 
-      {/* Account — placeholder until auth lands, same as AdminSidebar's */}
+      {/* The signed-in operator. This was hardcoded to "Platform Ops" and
+          "Signed out" while auth was still being built, and stayed that way
+          after it landed — so the one place on the screen that says who you
+          are told every operator they were signed out while they were using
+          the product. */}
       <div
         className={cn(
           'flex items-center gap-2.5 border-t border-sidebar-border p-3',
@@ -82,14 +99,14 @@ export function PlatformSidebar({ collapsed, onNavigate }: PlatformSidebarProps)
         )}
       >
         <Avatar className="size-7">
-          <AvatarFallback className="text-[11px]">PA</AvatarFallback>
+          <AvatarFallback className="text-[11px]">{initials(user?.name)}</AvatarFallback>
         </Avatar>
         {!collapsed && (
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-medium">Platform Ops</p>
-            <p className="truncate text-[11px] text-muted-foreground">
-              Signed out
-            </p>
+            <p className="truncate text-[13px] font-medium">{user?.name ?? 'Platform Ops'}</p>
+            {/* The address, not a status word: whether they are signed in is
+                already answered by the fact that they are looking at this. */}
+            <p className="truncate text-[11px] text-muted-foreground">{user?.email ?? ''}</p>
           </div>
         )}
       </div>

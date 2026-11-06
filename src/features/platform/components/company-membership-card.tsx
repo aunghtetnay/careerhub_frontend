@@ -68,6 +68,7 @@ export function CompanyMembershipCard({ companyId }: { companyId: string }) {
 
   const [activating, setActivating] = useState(false)
   const [expiring, setExpiring] = useState(false)
+  const [expireError, setExpireError] = useState<string | null>(null)
   const [plan, setPlan] = useState<CompanyPlan | ''>('')
   const [expiresAt, setExpiresAt] = useState('')
   const [note, setNote] = useState('')
@@ -164,7 +165,10 @@ export function CompanyMembershipCard({ companyId }: { companyId: string }) {
               size="sm"
               variant="outline"
               className="text-[13px]"
-              onClick={() => setExpiring(true)}
+              onClick={() => {
+                setExpireError(null)
+                setExpiring(true)
+              }}
             >
               End membership
             </Button>
@@ -264,7 +268,20 @@ export function CompanyMembershipCard({ companyId }: { companyId: string }) {
 
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={!plan || activate.isPending} onClick={confirmActivate}>
+            {/* `preventDefault` because `AlertDialogAction` closes the
+                dialog on click. The error was being set into a dialog that
+                had already gone, so activating with a past expiry — which
+                the API correctly refuses — looked like the dialog simply
+                closing and nothing happening. It now stays open and says
+                why, and closes only once the write has actually
+                succeeded. */}
+            <AlertDialogAction
+              disabled={!plan || activate.isPending}
+              onClick={(event) => {
+                event.preventDefault()
+                confirmActivate()
+              }}
+            >
               {activate.isPending ? 'Activating…' : 'Activate'}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -281,16 +298,29 @@ export function CompanyMembershipCard({ companyId }: { companyId: string }) {
               straight back.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {expireError && <p className="text-[13px] text-destructive">{expireError}</p>}
+
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              onClick={() => {
-                expire.mutate()
-                setExpiring(false)
+              disabled={expire.isPending}
+              onClick={(event) => {
+                // Same as Activate: this used to close on click and fire
+                // the write blind, so a failure left the operator believing
+                // the membership had ended when it had not.
+                event.preventDefault()
+                setExpireError(null)
+                expire.mutate(undefined, {
+                  onSuccess: () => setExpiring(false),
+                  onError: (caught) =>
+                    setExpireError(
+                      caught instanceof ApiError ? caught.message : "Couldn't end it.",
+                    ),
+                })
               }}
             >
-              End membership
+              {expire.isPending ? 'Ending…' : 'End membership'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

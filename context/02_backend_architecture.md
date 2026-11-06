@@ -2860,3 +2860,41 @@ schema uses.
 
 Existing rows are untouched. Backfilling would mean guessing what an old offer meant, and
 every offer in the dev data was made in the demo seed.
+
+## 59. M76 — `CompanyAccessGuard`, and two messages people could act on (2026-11-07)
+
+`ActiveMembershipGuard` is now `CompanyAccessGuard`. It was already the single gate on
+every employer-facing controller and already did one indexed read of the company per
+request, so adding `CompanyStatus` to it costs nothing and closes the hole in one place
+rather than nine.
+
+Order matters: suspension is checked **before** membership. A suspended company that has
+also lapsed must be told it is suspended, not invited to renew something that is not the
+problem. The refusal carries `code: 'COMPANY_SUSPENDED'`, matching the existing
+`MEMBERSHIP_REQUIRED` shape so the client routes on a code rather than on message text.
+`PLATFORM_OPERATOR` still bypasses both — that is the account that most needs to look at a
+suspended tenant. `/companies/:id` is deliberately **not** behind this guard: it is what
+the locked-out screen reads to name the company, and gating it would leave the team with
+failed requests and no explanation.
+
+**`FriendlyThrottlerGuard`** overrides `throwThrottlingException`. The default message is
+the literal string `"ThrottlerException: Too Many Requests"`, and every client renders
+`body.message` verbatim, so that is what appeared under the login form — a class name, an
+error type, and nothing to suggest waiting would fix it. Fixed in the API rather than by
+special-casing 429 in each of three clients: the API is the one place that knows how long
+the window is.
+
+**An invited account's login.** `Invited` users get a 32-byte random hash nobody is told,
+so no password ever reaches a valid answer and they were told their password was wrong,
+permanently, with nothing to try next. The check sits before the password comparison —
+which it must, or it is unreachable. That confirms the address was invited, which
+registration already discloses by refusing a duplicate, and is worth paying to stop
+stranding every new team member.
+
+**Company list filters.** `status`, `plan` and `membershipStatus` on `QueryCompaniesDto`,
+all applied in SQL so the total and the pagination describe the filtered set.
+`membershipWhere()` translates the *derived* membership status into a stored-column query:
+a row stored `ACTIVE` whose expiry has passed belongs under `EXPIRED`, because that is what
+the badge beside it says and what the guard already enforces. The clauses are composed as
+an `AND` array rather than one spread object — the search and an `EXPIRED` filter are both
+`OR` clauses, and spreading them into the same object silently dropped the search.

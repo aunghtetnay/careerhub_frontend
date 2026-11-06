@@ -73,9 +73,84 @@ export function openJobsByCompany(companies: Company[], jobs: Job[]): CompanyOpe
     .sort((a, b) => b.openJobs - a.openJobs)
 }
 
-/** Suspended companies — the one platform-level state that actually needs a
- * human to look at it (their hiring team has no `/admin` access until this
- * is reversed). */
-export function suspendedCompanies(companies: Company[]): Company[] {
-  return companies.filter((company) => company.status === 'Suspended')
+/** Why a company is in the operator's queue, most urgent first. */
+export type AttentionReason =
+  | 'AWAITING_APPROVAL'
+  | 'MEMBERSHIP_REQUESTED'
+  | 'SUSPENDED'
+  | 'MEMBERSHIP_EXPIRED'
+
+export type AttentionItem = {
+  company: Company
+  reason: AttentionReason
+  detail: string
+}
+
+/**
+ * Ordered by how much a person is waiting on the operator, not by severity.
+ *
+ * The first two are someone blocked right now: a company that registered
+ * and cannot publish until it is approved, and one that has asked to buy
+ * and cannot work until sales processes it. Those are the queue. Suspended
+ * and expired are states to be aware of — nobody is waiting on a click.
+ */
+const REASON_ORDER: AttentionReason[] = [
+  'AWAITING_APPROVAL',
+  'MEMBERSHIP_REQUESTED',
+  'SUSPENDED',
+  'MEMBERSHIP_EXPIRED',
+]
+
+/**
+ * Everything on the platform that wants an operator to do something.
+ *
+ * This used to be suspended companies alone, which is the rarest of the
+ * four states and the only one nobody is waiting on — so in normal running
+ * the panel was permanently empty and read as broken. The two cases that
+ * actually block a customer, approval and a membership request, were not
+ * surfaced anywhere on this screen at all.
+ *
+ * One row per company: a company that is both suspended and expired is one
+ * thing to look at, and listing it twice would overstate the queue.
+ */
+export function companiesNeedingAttention(companies: Company[]): AttentionItem[] {
+  const items = companies.flatMap<AttentionItem>((company) => {
+    if (company.status === 'Pending') {
+      return [
+        {
+          company,
+          reason: 'AWAITING_APPROVAL',
+          detail: 'Registered and waiting to be approved — cannot publish jobs yet',
+        },
+      ]
+    }
+    if (company.status === 'Suspended') {
+      return [
+        { company, reason: 'SUSPENDED', detail: 'Suspended — their team is locked out' },
+      ]
+    }
+    if (company.membershipStatus === 'PENDING') {
+      return [
+        {
+          company,
+          reason: 'MEMBERSHIP_REQUESTED',
+          detail: `Asked for the ${company.requestedPlan ?? company.plan} plan — waiting on activation`,
+        },
+      ]
+    }
+    if (company.membershipStatus === 'EXPIRED') {
+      return [
+        {
+          company,
+          reason: 'MEMBERSHIP_EXPIRED',
+          detail: 'Membership has lapsed — the recruiting modules are closed to them',
+        },
+      ]
+    }
+    return []
+  })
+
+  return items.sort(
+    (a, b) => REASON_ORDER.indexOf(a.reason) - REASON_ORDER.indexOf(b.reason),
+  )
 }

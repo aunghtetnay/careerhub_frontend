@@ -4032,3 +4032,40 @@ candidates sitting at the Offer stage in the dev database have `userId = NULL`. 
 added on the employer side and have no portal account, so there is no job-seeker side to
 them — and no offer either. Only a candidate who applied *through the portal* has a login.
 Testing the seeker flow against an HR-added candidate will always look broken.
+
+**M76 — Platform Admin QA pass (2026-11-07).**
+Twelve findings from a manual test of the operator surface. One was a real authorization
+hole; the rest were a screen saying something that was not true, or a control that looked
+like a feature and was not.
+
+**Suspension did nothing to the employer.** `CompanyStatus` had existed since the first
+migration and was checked in exactly two places, both about the public job board. So
+suspending a company hid its jobs from the world and left its own team the entire
+workspace — every module, every candidate, every CV — while the platform screen told the
+operator their team was "locked out until reactivated". `ActiveMembershipGuard` was
+already the one gate every employer request passed, so the check belongs there; it is now
+`CompanyAccessGuard` and answers both questions, suspension first. `/admin` shows a
+locked screen rather than six modules each failing on their own, and the company's own
+record stays readable so that screen can name it.
+
+**The activation dialog was swallowing its own error.** The API had always refused a past
+expiry date with a clear 400. `AlertDialogAction` closes the dialog on click, so the error
+was being written into a dialog that had already gone — the operator saw it close and
+nothing happen. Both membership dialogs now `preventDefault`, stay open, and close only on
+success. The "End membership" one had no error path at all and was firing blind.
+
+**Things that were not true.** The platform sidebar said "Signed out" under a hardcoded
+"Platform Ops" — a placeholder from before auth landed, telling every operator they were
+signed out while they used the product. The four stat tiles all linked to `/platform`, the
+page they were already on, so all four lit up on hover and three did nothing. Now only
+tiles with somewhere real to go are links.
+
+**Things that were missing.** The header search box had no state and no handler. "Needs
+attention" listed suspended companies only — the rarest state and the one nobody waits on
+— so in normal running it was permanently empty and read as broken; it now covers the four
+cases that mean something, with the rules written into the empty state. Companies and Demo
+requests had no filters. A demo request's lead was a truncated line of 11px text.
+
+No "Add company" button, and that is deliberate: a company is created by its own admin
+registering, and an operator-created one would have no owner, no password and no verified
+address. The page now says so instead of leaving it to be guessed.

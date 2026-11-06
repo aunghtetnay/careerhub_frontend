@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronRight, LogOut, Menu, PanelLeft, Search } from 'lucide-react'
 
@@ -24,6 +24,21 @@ export function PlatformHeader({
   const { pathname } = useLocation()
   const { logout } = useAuth()
   const crumbs = getPlatformBreadcrumb(pathname)
+  const [search, setSearch] = useState('')
+
+  /**
+   * The box was rendered with no state and no handler, so typing in it did
+   * nothing at all — the one control on the header that looked like a
+   * feature and was not. It searches the only thing this surface has to
+   * search: companies, by name or careers URL, which is exactly what the
+   * Companies screen's own box already does. Submitting hands the term to
+   * that screen rather than inventing a second result list.
+   */
+  function submitSearch(event: React.FormEvent) {
+    event.preventDefault()
+    const term = search.trim()
+    navigate(term ? `/platform/companies?q=${encodeURIComponent(term)}` : '/platform/companies')
+  }
 
   async function handleLogout() {
     await logout()
@@ -74,14 +89,17 @@ export function PlatformHeader({
       </nav>
 
       <div className="ml-auto flex items-center gap-2">
-        <div className="relative hidden md:block">
+        <form onSubmit={submitSearch} role="search" className="relative hidden md:block">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
             placeholder="Search companies…"
+            aria-label="Search companies"
             className="h-8 w-56 pl-8 text-[13px]"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
           />
-        </div>
+        </form>
         <Button
           variant="ghost"
           size="icon-sm"

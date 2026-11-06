@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { StatusBadge, type StatusTone } from '@/components/data-table'
 import { Input } from '@/components/ui/input'
@@ -15,7 +15,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { useCompaniesPage, type CompanyStatus } from '@/features/admin/companies/api'
+import {
+  COMPANY_PLANS,
+  COMPANY_STATUSES,
+  useCompaniesPage,
+  type CompanyPlan,
+  type CompanyStatus,
+} from '@/features/admin/companies/api'
 import { useJobsForCompanies } from '@/features/admin/jobs/api'
 import type { MembershipStatus } from '@/features/admin/membership/api'
 
@@ -53,12 +59,75 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', {
  */
 const PAGE_SIZE = 25
 
+const MEMBERSHIP_FILTERS: { value: MembershipStatus; label: string }[] = [
+  { value: 'NEVER_MEMBER', label: 'None' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'EXPIRED', label: 'Expired' },
+]
+
+/** Shared look for the three filter dropdowns. */
+const SELECT_CLASS =
+  'h-8 rounded-md border bg-transparent px-2 text-[13px] shadow-xs'
+
 export function CompaniesPage() {
-  const [query, setQuery] = useState('')
+  // Seeded from the URL so the header's global search can hand a term over,
+  // and so a filtered view is a link an operator can keep or send to
+  // someone else.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '')
+  const [status, setStatus] = useState<CompanyStatus | ''>(
+    () => (searchParams.get('status') as CompanyStatus | null) ?? '',
+  )
+  const [plan, setPlan] = useState<CompanyPlan | ''>(
+    () => (searchParams.get('plan') as CompanyPlan | null) ?? '',
+  )
+  const [membershipStatus, setMembershipStatus] = useState<MembershipStatus | ''>(
+    () => (searchParams.get('membership') as MembershipStatus | null) ?? '',
+  )
   const [page, setPage] = useState(1)
   // Debounced, so typing does not fire a request per keystroke.
   const search = useDeferredValue(query)
-  const { data, isLoading, isError } = useCompaniesPage({ q: search, page, pageSize: PAGE_SIZE })
+
+  // The header navigates here with a new `?q=`; without this the box would
+  // keep whatever was typed the last time this screen mounted.
+  const urlQuery = searchParams.get('q') ?? ''
+  const [lastUrlQuery, setLastUrlQuery] = useState(urlQuery)
+  if (urlQuery !== lastUrlQuery) {
+    setLastUrlQuery(urlQuery)
+    setQuery(urlQuery)
+    setPage(1)
+  }
+
+  const { data, isLoading, isError } = useCompaniesPage({
+    q: search,
+    status,
+    plan,
+    membershipStatus,
+    page,
+    pageSize: PAGE_SIZE,
+  })
+
+  const filtered = status !== '' || plan !== '' || membershipStatus !== ''
+
+  /** Every filter change goes back to page one — staying on page 4 of a
+   * result set that now has one page shows an empty table. */
+  function applyFilter(next: Partial<Record<'status' | 'plan' | 'membership', string>>) {
+    setPage(1)
+    const params = new URLSearchParams(searchParams)
+    for (const [key, value] of Object.entries(next)) {
+      if (value) params.set(key, value)
+      else params.delete(key)
+    }
+    setSearchParams(params, { replace: true })
+  }
+
+  function clearFilters() {
+    setStatus('')
+    setPlan('')
+    setMembershipStatus('')
+    applyFilter({ status: '', plan: '', membership: '' })
+  }
 
   // Memoised rather than defaulted inline: a fresh `[]` each render would
   // re-run the ids memo below, which drives a query per company.
@@ -95,26 +164,100 @@ export function CompaniesPage() {
 
   return (
     <>
+      {/* There is deliberately no "Add company" button: a company is
+          created by its own admin registering from the employers page, and
+          an operator-created company would have no owner, no password and
+          no verified address. The operator's job starts at approval. */}
       <PageHeader
         title="Companies"
-        description="Every hiring team on the platform."
+        description="Every hiring team on the platform. Companies register themselves; approve or suspend them here."
       />
 
       <SectionCard
         title="All companies"
         contentClassName="p-0"
         action={
-          <Input
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              // Back to the first page: staying on page 4 of a result set
-              // that now has one page shows an empty table.
-              setPage(1)
-            }}
-            placeholder="Search name or careers URL…"
-            className="h-8 max-w-56 text-[13px]"
-          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                // Back to the first page: staying on page 4 of a result set
+                // that now has one page shows an empty table.
+                setPage(1)
+              }}
+              placeholder="Search name or careers URL…"
+              aria-label="Search companies"
+              className="h-8 max-w-56 text-[13px]"
+            />
+
+            {/* Filtered server-side, so the count and the pagination below
+                describe the filtered set rather than the whole estate. */}
+            <select
+              aria-label="Filter by status"
+              className={SELECT_CLASS}
+              value={status}
+              onChange={(event) => {
+                const next = event.target.value as CompanyStatus | ''
+                setStatus(next)
+                applyFilter({ status: next })
+              }}
+            >
+              <option value="">All statuses</option>
+              {COMPANY_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by plan"
+              className={SELECT_CLASS}
+              value={plan}
+              onChange={(event) => {
+                const next = event.target.value as CompanyPlan | ''
+                setPlan(next)
+                applyFilter({ plan: next })
+              }}
+            >
+              <option value="">All plans</option>
+              {COMPANY_PLANS.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by membership"
+              className={SELECT_CLASS}
+              value={membershipStatus}
+              onChange={(event) => {
+                const next = event.target.value as MembershipStatus | ''
+                setMembershipStatus(next)
+                applyFilter({ membership: next })
+              }}
+            >
+              <option value="">Any membership</option>
+              {MEMBERSHIP_FILTERS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            {filtered && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-[13px]"
+                onClick={clearFilters}
+              >
+                Clear
+              </Button>
+            )}
+          </div>
         }
       >
         <Table>
@@ -178,7 +321,9 @@ export function CompaniesPage() {
 
         {companies.length === 0 && (
           <p className="py-8 text-center text-[13px] text-muted-foreground">
-            {search.trim() ? `No companies match "${search.trim()}".` : 'No companies yet.'}
+            {search.trim() || filtered
+              ? 'No companies match these filters.'
+              : 'No companies yet — hiring teams register themselves from the employers page.'}
           </p>
         )}
 

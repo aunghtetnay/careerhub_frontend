@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 
 import { StatusBadge, type StatusTone } from '@/components/data-table'
@@ -20,8 +21,18 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DEMO_REQUEST_STATUSES,
   useDemoRequests,
   useUpdateDemoRequestStatus,
+  type DemoRequest,
   type DemoRequestStatus,
 } from './demo-requests-api'
 
@@ -37,6 +48,17 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 })
 
+/** Full timestamp for the detail view — when a lead came in matters when
+ * deciding who to call back first, and the day alone does not say it. */
+const timestampFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
 /**
  * The platform operator's view of every "Request a demo" lead submitted
  * from `/employers` (`features/marketing/employers-page.tsx`'s
@@ -46,8 +68,18 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', {
  * chrome" reasoning as Settings' Team section and Companies above it.
  */
 export function DemoRequestsPage() {
-  const { data: requests = [], isLoading, isError } = useDemoRequests()
+  const { data: allRequests = [], isLoading, isError } = useDemoRequests()
   const updateStatus = useUpdateDemoRequestStatus()
+  const [statusFilter, setStatusFilter] = useState<DemoRequestStatus | ''>('')
+  const [viewing, setViewing] = useState<DemoRequest | null>(null)
+
+  // Filtered on the client: this list is unpaginated and small, unlike
+  // Companies, so a round trip per filter change would buy nothing.
+  const requests = useMemo(
+    () =>
+      statusFilter ? allRequests.filter((row) => row.status === statusFilter) : allRequests,
+    [allRequests, statusFilter],
+  )
 
   if (isLoading) {
     return (
@@ -80,10 +112,30 @@ export function DemoRequestsPage() {
         description="Leads from the “Request a demo” form on the public employers page."
       />
 
-      <SectionCard title="All requests" contentClassName="p-0">
+      <SectionCard
+        title="All requests"
+        contentClassName="p-0"
+        action={
+          <select
+            aria-label="Filter by status"
+            className="h-8 rounded-md border bg-transparent px-2 text-[13px] shadow-xs"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as DemoRequestStatus | '')}
+          >
+            <option value="">All statuses</option>
+            {DEMO_REQUEST_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        }
+      >
         {requests.length === 0 ? (
           <p className="p-6 text-center text-[13px] text-muted-foreground">
-            No demo requests yet — they'll show up here as soon as one comes in.
+            {statusFilter
+              ? `No ${statusFilter.toLowerCase()} requests.`
+              : "No demo requests yet — they'll show up here as soon as one comes in."}
           </p>
         ) : (
           <Table>
@@ -100,7 +152,11 @@ export function DemoRequestsPage() {
             </TableHeader>
             <TableBody>
               {requests.map((request) => (
-                <TableRow key={request.id}>
+                <TableRow
+                  key={request.id}
+                  className="cursor-pointer"
+                  onClick={() => setViewing(request)}
+                >
                   <TableCell className="h-14 px-4">
                     <p className="font-medium text-foreground">{request.name}</p>
                     <p className="truncate text-[11px] text-muted-foreground">
@@ -122,7 +178,9 @@ export function DemoRequestsPage() {
                   <TableCell className="px-3 text-muted-foreground">
                     {dateFormatter.format(new Date(request.createdAt))}
                   </TableCell>
-                  <TableCell className="px-3">
+                  {/* The menu sits inside a clickable row, so its own
+                      clicks must not also open the detail dialog. */}
+                  <TableCell className="px-3" onClick={(event) => event.stopPropagation()}>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -134,6 +192,12 @@ export function DemoRequestsPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-40">
+                        <DropdownMenuItem
+                          className="text-[13px]"
+                          onSelect={() => setViewing(request)}
+                        >
+                          View details
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           className="text-[13px]"
                           disabled={request.status === 'Contacted'}
@@ -161,6 +225,92 @@ export function DemoRequestsPage() {
           </Table>
         )}
       </SectionCard>
+
+      {/* The table truncates "Hiring for" and shows the address in 11px
+          under the name, which is the whole lead in a form nobody can read
+          or copy. This is the record as submitted, with the address as a
+          mailto so replying is one click rather than a careful retype. */}
+      <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
+        <DialogContent className="sm:max-w-lg">
+          {viewing && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{viewing.name}</DialogTitle>
+                <DialogDescription>
+                  {viewing.company} · submitted {timestampFormatter.format(new Date(viewing.createdAt))}
+                </DialogDescription>
+              </DialogHeader>
+
+              <dl className="flex flex-col gap-3 text-[13px]">
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="text-muted-foreground">Email</dt>
+                  <dd className="min-w-0 text-right font-medium">
+                    <a
+                      href={`mailto:${viewing.email}`}
+                      className="break-all text-foreground hover:underline"
+                    >
+                      {viewing.email}
+                    </a>
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="text-muted-foreground">Company</dt>
+                  <dd className="text-right font-medium">{viewing.company}</dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="text-muted-foreground">Team size</dt>
+                  <dd className="text-right font-medium">{viewing.teamSize}</dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="shrink-0 text-muted-foreground">Hiring for</dt>
+                  {/* In full, wrapped — this is the one free-text field on
+                      the form and the only thing that says what they want. */}
+                  <dd className="min-w-0 text-right font-medium whitespace-pre-wrap">
+                    {viewing.hiringFor?.trim() ? viewing.hiringFor : '—'}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="text-muted-foreground">Status</dt>
+                  <dd>
+                    <StatusBadge
+                      label={viewing.status}
+                      tone={STATUS_TONE[viewing.status]}
+                    />
+                  </dd>
+                </div>
+              </dl>
+
+              <DialogFooter>
+                {viewing.status !== 'Contacted' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-[13px]"
+                    onClick={() => {
+                      updateStatus.mutate({ id: viewing.id, status: 'Contacted' })
+                      setViewing(null)
+                    }}
+                  >
+                    Mark contacted
+                  </Button>
+                )}
+                {viewing.status !== 'Resolved' && (
+                  <Button
+                    size="sm"
+                    className="text-[13px]"
+                    onClick={() => {
+                      updateStatus.mutate({ id: viewing.id, status: 'Resolved' })
+                      setViewing(null)
+                    }}
+                  >
+                    Mark resolved
+                  </Button>
+                )}
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

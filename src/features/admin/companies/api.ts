@@ -91,13 +91,35 @@ export const MAX_COMPANY_PAGE_SIZE = 100
  * `placeholderData` keeps the previous page on screen while the next one
  * loads, so paging does not flash an empty table.
  */
-export function useCompaniesPage(params: { q?: string; page?: number; pageSize?: number }) {
-  const { q = '', page = 1, pageSize = 25 } = params
+export type CompaniesPageParams = {
+  q?: string
+  /** Platform approval. '' means no filter. */
+  status?: CompanyStatus | ''
+  plan?: CompanyPlan | ''
+  /** Matched against the **derived** status server-side, so this agrees
+   * with the badge in the row rather than with the stored column. */
+  membershipStatus?: MembershipStatus | ''
+  page?: number
+  pageSize?: number
+}
+
+export function useCompaniesPage(params: CompaniesPageParams) {
+  const {
+    q = '',
+    status = '',
+    plan = '',
+    membershipStatus = '',
+    page = 1,
+    pageSize = 25,
+  } = params
   return useQuery({
-    queryKey: [...companiesKey, { q, page, pageSize }] as const,
+    queryKey: [...companiesKey, { q, status, plan, membershipStatus, page, pageSize }] as const,
     queryFn: () => {
       const search = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
       if (q.trim()) search.set('q', q.trim())
+      if (status) search.set('status', status)
+      if (plan) search.set('plan', plan)
+      if (membershipStatus) search.set('membershipStatus', membershipStatus)
       return apiFetch<CompanyPage>(`/companies?${search.toString()}`)
     },
     placeholderData: (previous) => previous,

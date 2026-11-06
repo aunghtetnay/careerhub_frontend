@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Ban } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import {
@@ -9,7 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { useCompanies } from '@/features/admin/companies/api'
+import { useCompanies, useCompany } from '@/features/admin/companies/api'
 import { useAuth } from '@/lib/auth-context'
 import { isWriteOnlyRoute, usePermissions } from '@/lib/permissions'
 import { navItemFor } from './admin-nav'
@@ -77,6 +78,12 @@ export function AdminLayout() {
   // Held until the membership has loaded — bouncing on `undefined` would
   // throw an active member out to Settings on every hard refresh.
   const { hasAccess, isLoading: membershipLoading } = usePlatformAccess()
+  // Suspension is now enforced server-side, so without this every module
+  // would render its own failed request and the person would be left
+  // guessing from six identical error states. Operators are exempt for the
+  // same reason the guard exempts them: they are looking at the tenant.
+  const { data: currentCompany } = useCompany(effectiveCompanyId)
+  const suspended = user?.type === 'STAFF' && currentCompany?.status === 'Suspended'
   const needsMembership = section?.requiresMembership ?? false
   const membershipBlocks = !membershipLoading && needsMembership && !hasAccess
   // Settings is where the membership gate sends people, so a role that
@@ -127,10 +134,26 @@ export function AdminLayout() {
             condition here. */}
         <CompanyStatusBanner companyId={effectiveCompanyId} />
         <main className="flex-1 p-4 sm:p-6">
-          {/* Sent to Membership, not to the dashboard: the dashboard is
-              itself gated, so bouncing there would loop, and Membership is
-              the one place where this is actually fixable. */}
-          {membershipBlocks && canReachMembership ? (
+          {/* Checked before the membership gate: a suspended company that
+              also happens to have lapsed must be told it is suspended, not
+              invited to renew something that is not the problem. No
+              redirect — there is no screen on this side that fixes it. */}
+          {suspended ? (
+            <div className="mx-auto max-w-md py-16 text-center">
+              <span className="mx-auto flex size-10 items-center justify-center rounded-full bg-red-100 dark:bg-red-950">
+                <Ban aria-hidden className="size-5 text-red-700 dark:text-red-400" />
+              </span>
+              <h2 className="pt-4 text-[15px] font-semibold">This account is suspended</h2>
+              <p className="pt-2 text-[13px] text-muted-foreground">
+                Career Hub has suspended {currentCompany?.companyName ?? 'this company'}. Your
+                jobs are off the public board and your team cannot use the recruiting modules
+                until it is reinstated. Nothing has been deleted.
+              </p>
+              <p className="pt-3 text-[13px] text-muted-foreground">
+                Contact Career Hub support to have it reviewed.
+              </p>
+            </div>
+          ) : membershipBlocks && canReachMembership ? (
             <Navigate to="/admin/settings?section=membership" replace />
           ) : membershipBlocks ? (
             <p className="text-[13px] text-muted-foreground">
