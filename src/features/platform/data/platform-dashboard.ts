@@ -2,14 +2,20 @@
  * Selectors only, no mock data of its own — same rule
  * `admin/dashboard/data/dashboard.ts` set: a stat tile and the screen it
  * links to can never disagree, because they're the same read. `companies`
- * and `jobs` are both passed in rather than imported — real, already-fetched
- * arrays (`useCompanies`/`useJobsForCompanies`), the same "becomes a
- * function parameter" shift every other cross-feature consumer went through
- * once its data stopped being a synchronous global array.
+ * is passed in rather than imported — a real, already-fetched array
+ * (`useCompanies`), the same "becomes a function parameter" shift every
+ * other cross-feature consumer went through once its data stopped being a
+ * synchronous global array.
+ *
+ * **Open-job counts come from each company's own `usage.openJobs.used`**,
+ * which `GET /companies` already computes server-side. They used to come
+ * from `useJobsForCompanies`, which fires one HTTP request per company and
+ * downloads every job on the platform to count the open ones — fifty
+ * companies meant fifty requests before this screen could render a single
+ * number it already had.
  */
 
 import type { Company } from '@/features/admin/companies/api'
-import type { Job } from '@/features/admin/jobs/api'
 
 export type PlatformSummary = {
   totalCompanies: number
@@ -23,7 +29,7 @@ export type PlatformSummary = {
   newThisMonth: number
 }
 
-export function summarisePlatform(now: Date, companies: Company[], jobs: Job[]): PlatformSummary {
+export function summarisePlatform(now: Date, companies: Company[]): PlatformSummary {
   const active = companies.filter((company) => company.status === 'Active')
   const suspended = companies.filter((company) => company.status === 'Suspended')
   const newThisMonth = companies.filter((company) => {
@@ -38,7 +44,7 @@ export function summarisePlatform(now: Date, companies: Company[], jobs: Job[]):
     totalCompanies: companies.length,
     activeCompanies: active.length,
     suspendedCompanies: suspended.length,
-    openJobs: jobs.filter((job) => job.status === 'Open').length,
+    openJobs: companies.reduce((sum, company) => sum + company.usage.openJobs.used, 0),
     headcount: companies.reduce((sum, company) => sum + company.teamSize, 0),
     newThisMonth: newThisMonth.length,
   }
@@ -51,16 +57,14 @@ export type CompanyOpenJobs = {
   share: number
 }
 
-/** Every company, sorted by open-job count descending — the share bar this
- * feeds reads directly off the same `jobs` data Job Management itself reads
- * (per-company, fanned out — see `useJobsForCompanies`), so it can't drift
- * from what `/admin/jobs` actually shows per company. */
-export function openJobsByCompany(companies: Company[], jobs: Job[]): CompanyOpenJobs[] {
+/** Every company, sorted by open-job count descending. The count is the
+ * company's own `usage.openJobs.used`, the same figure the plan-limit gate
+ * enforces against, so this bar cannot drift from what the company is
+ * actually allowed to publish. */
+export function openJobsByCompany(companies: Company[]): CompanyOpenJobs[] {
   const counts = companies.map((company) => ({
     company,
-    openJobs: jobs.filter(
-      (job) => job.companyId === company.id && job.status === 'Open',
-    ).length,
+    openJobs: company.usage.openJobs.used,
   }))
 
   const total = counts.reduce((sum, row) => sum + row.openJobs, 0)

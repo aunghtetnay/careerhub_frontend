@@ -1,11 +1,15 @@
 import { useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Briefcase, Building2, Users, Sparkle } from 'lucide-react'
 
 import { Card, CardContent } from '@/components/ui/card'
 import { PageHeader } from '@/components/page-header'
+import { SectionHeading } from '@/components/reporting/section-heading'
+import { PeriodPicker } from '@/components/reporting/period-picker'
+import { ActivityTiles } from '@/features/admin/analytics/components/activity-tiles'
+import { useAnalyticsSummary } from '@/features/admin/analytics/data/summary-api'
+import { formatPeriod, periodFromParams, type ReportingPeriod } from '@/lib/reporting-period'
 import { useCompanies } from '@/features/admin/companies/api'
-import { useJobsForCompanies } from '@/features/admin/jobs/api'
 import { OpenJobsPanel } from './components/open-jobs-panel'
 import { PlatformAttentionPanel } from './components/platform-attention-panel'
 import {
@@ -25,18 +29,29 @@ export function PlatformDashboardPage() {
   // A fixed instant per render — see the admin Dashboard's own note on why.
   const now = useMemo(() => new Date(), [])
 
-  const { data: companies = [] } = useCompanies()
-  const companyIds = useMemo(() => companies.map((company) => company.id), [companies])
-  const { data: allJobs } = useJobsForCompanies(companyIds)
+  const [searchParams, setSearchParams] = useSearchParams()
+  // URL-backed, so an operator can link someone a specific period.
+  const period = useMemo(() => periodFromParams(searchParams), [searchParams])
 
-  const summary = useMemo(
-    () => summarisePlatform(now, companies, allJobs),
-    [now, companies, allJobs],
-  )
-  const jobsByCompany = useMemo(
-    () => openJobsByCompany(companies, allJobs),
-    [companies, allJobs],
-  )
+  function changePeriod(next: ReportingPeriod) {
+    const params = new URLSearchParams(searchParams)
+    params.set('period', next.preset)
+    if (next.preset === 'Custom range') {
+      params.set('from', next.from.toISOString())
+      params.set('to', next.to.toISOString())
+    } else {
+      params.delete('from')
+      params.delete('to')
+    }
+    setSearchParams(params, { replace: true })
+  }
+
+  const { data: companies = [] } = useCompanies()
+  // No `companyId`: for an operator that asks about the whole platform.
+  const { data: activity, isLoading: activityLoading } = useAnalyticsSummary(period)
+
+  const summary = useMemo(() => summarisePlatform(now, companies), [now, companies])
+  const jobsByCompany = useMemo(() => openJobsByCompany(companies), [companies])
   const attention = useMemo(() => companiesNeedingAttention(companies), [companies])
 
   // `to` only where there is somewhere real to go. Every tile used to link
@@ -111,6 +126,21 @@ export function PlatformDashboardPage() {
       <div className="grid gap-4 pt-4 lg:grid-cols-2">
         <OpenJobsPanel rows={jobsByCompany} />
         <PlatformAttentionPanel items={attention} />
+      </div>
+
+      {/* The tiles above are the estate as it stands today. This section is
+          what moved, over a window the operator picks — the two answer
+          different questions and are kept apart so neither is read as the
+          other. */}
+      <div className="pt-8">
+        <SectionHeading
+          title="Activity"
+          description={`What happened across every company between ${formatPeriod(period)}, compared with the same length of time immediately before.`}
+        />
+        <div className="pb-4">
+          <PeriodPicker period={period} onChange={changePeriod} />
+        </div>
+        <ActivityTiles summary={activity} isLoading={activityLoading} />
       </div>
     </>
   )

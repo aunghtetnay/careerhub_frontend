@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api-client'
 import type { PipelineStage, RejectionReason } from '@/features/admin/candidates/api'
+import { periodQuery } from '@/lib/reporting-period'
 
 /**
  * `GET /analytics/pipeline` — the metrics that need stage *history*, which is
@@ -29,6 +30,10 @@ export type ReportStageDuration = {
 
 export type PipelineReport = {
   windowDays: number
+  /** Echoed by the API so the screen describes the window it was actually
+   * given rather than the one it thinks it asked for. */
+  from: string
+  to: string
   cohortSize: number
   funnel: FunnelStep[]
   timeInStage: ReportStageDuration[]
@@ -41,12 +46,22 @@ export type PipelineReport = {
   }
 }
 
-export function usePipelineReport(companyId: string, days: number) {
+/**
+ * Takes two absolute instants rather than a day count, because "this year"
+ * is not a number of days and resolving it has to happen where the
+ * viewer's timezone is known — see `lib/reporting-period`.
+ */
+export function usePipelineReport(companyId: string, period: { from: Date; to: Date }) {
   return useQuery({
-    queryKey: ['analytics-pipeline', companyId, days] as const,
+    queryKey: [
+      'analytics-pipeline',
+      companyId,
+      period.from.toISOString(),
+      period.to.toISOString(),
+    ] as const,
     queryFn: () =>
       apiFetch<PipelineReport>(
-        `/analytics/pipeline?companyId=${encodeURIComponent(companyId)}&days=${days}`,
+        `/analytics/pipeline?companyId=${encodeURIComponent(companyId)}&${periodQuery(period)}`,
       ),
     enabled: companyId !== '',
   })
