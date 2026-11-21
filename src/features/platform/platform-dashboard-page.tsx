@@ -48,7 +48,11 @@ export function PlatformDashboardPage() {
 
   const { data: companies = [] } = useCompanies()
   // No `companyId`: for an operator that asks about the whole platform.
-  const { data: activity, isLoading: activityLoading } = useAnalyticsSummary(period)
+  const {
+    data: activity,
+    isLoading: activityLoading,
+    isError: activityError,
+  } = useAnalyticsSummary(period)
 
   const summary = useMemo(() => summarisePlatform(now, companies), [now, companies])
   const jobsByCompany = useMemo(() => openJobsByCompany(companies), [companies])
@@ -140,7 +144,7 @@ export function PlatformDashboardPage() {
         <div className="pb-4">
           <PeriodPicker period={period} onChange={changePeriod} />
         </div>
-        <ActivityTiles summary={activity} isLoading={activityLoading} />
+        <ActivityTiles summary={activity} isLoading={activityLoading} isError={activityError} />
       </div>
     </>
   )

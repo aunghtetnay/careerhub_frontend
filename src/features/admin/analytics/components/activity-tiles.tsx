@@ -27,10 +27,25 @@ function tile(label: string, change: Change, higherIsBetter = true) {
 export function ActivityTiles({
   summary,
   isLoading,
+  isError,
 }: {
   summary: AnalyticsSummary | undefined
   isLoading: boolean
+  /** Rendered as an error, not as more loading. Without this the failure
+   * case fell through to the skeletons below and sat there: a request that
+   * had already failed looked exactly like one still in flight, so the
+   * screen said "nearly there" forever and gave nobody — user or
+   * developer — anything to go on. */
+  isError?: boolean
 }) {
+  if (isError) {
+    return (
+      <p className="text-[13px] text-destructive">
+        Couldn't load these figures. Try reloading the page.
+      </p>
+    )
+  }
+
   if (isLoading || !summary) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

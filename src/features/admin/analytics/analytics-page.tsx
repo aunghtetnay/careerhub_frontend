@@ -66,7 +66,11 @@ export function AnalyticsPage() {
 
   // The two server-side reports. They date the same events differently on
   // purpose — see each section's heading.
-  const { data: summary, isLoading: summaryLoading } = useAnalyticsSummary(period)
+  const {
+    data: summary,
+    isLoading: summaryLoading,
+    isError: summaryError,
+  } = useAnalyticsSummary(period)
   const { data: report } = usePipelineReport(companyId, period)
 
   const isLoading = candidatesLoading || hiresLoading
@@ -148,7 +152,7 @@ export function AnalyticsPage() {
         title="Activity"
         description={`What happened between ${formatPeriod(period)}, whenever the people involved first applied. Each figure is compared with the same length of time immediately before.`}
       />
-      <ActivityTiles summary={summary} isLoading={summaryLoading} />
+      <ActivityTiles summary={summary} isLoading={summaryLoading} isError={summaryError} />
 
       {/* Event-dated like the tiles above it, not cohort-dated like the
           funnel below: these are the rejections that *happened* in the
