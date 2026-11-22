@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { ApiError } from '@/lib/api-client'
 import { homeForUser, useAuth } from '@/lib/auth-context'
@@ -89,9 +89,8 @@ export function ResetPasswordPage() {
                 <Label htmlFor="password" className="text-[13px]">
                   New password
                 </Label>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   autoComplete="new-password"
                   aria-invalid={!!errors.password}
                   {...register('password')}
@@ -107,9 +106,8 @@ export function ResetPasswordPage() {
                 <Label htmlFor="confirmPassword" className="text-[13px]">
                   Confirm new password
                 </Label>
-                <Input
+                <PasswordInput
                   id="confirmPassword"
-                  type="password"
                   autoComplete="new-password"
                   aria-invalid={!!errors.confirmPassword}
                   {...register('confirmPassword')}

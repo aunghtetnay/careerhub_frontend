@@ -6,7 +6,7 @@ import { Check } from 'lucide-react'
 import { z } from 'zod'
 
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { PageHeader } from '@/components/page-header'
@@ -172,9 +172,8 @@ function PasswordCard() {
         className="grid gap-4 sm:grid-cols-3"
       >
         <SectionField htmlFor="current-password" label="Current password" error={errors.currentPassword?.message}>
-          <Input
+          <PasswordInput
             id="current-password"
-            type="password"
             autoComplete="current-password"
             className="text-[13px]"
             aria-invalid={!!errors.currentPassword}
@@ -187,9 +186,8 @@ function PasswordCard() {
           error={errors.newPassword?.message}
           hint={errors.newPassword ? undefined : PASSWORD_HINT}
         >
-          <Input
+          <PasswordInput
             id="new-password"
-            type="password"
             autoComplete="new-password"
             className="text-[13px]"
             aria-invalid={!!errors.newPassword}
@@ -201,9 +199,8 @@ function PasswordCard() {
           label="Confirm new password"
           error={errors.confirmPassword?.message}
         >
-          <Input
+          <PasswordInput
             id="confirm-password"
-            type="password"
             autoComplete="new-password"
             className="text-[13px]"
             aria-invalid={!!errors.confirmPassword}
